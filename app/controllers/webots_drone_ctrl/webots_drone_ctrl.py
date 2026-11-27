@@ -34,13 +34,19 @@ K_PITCH_P = 20.0
 
 target_altitude = 2.5
 cmd = {"mode": "LANDED", "vx": 0.0, "vy": 0.0, "vz": 0.0}
+last_command_time = robot.getTime()
+COMMAND_TIMEOUT = 0.5
 
 while robot.step(timestep) != -1:
     try:
         data, _ = sock.recvfrom(1024)
         cmd = json.loads(data.decode())
+        last_command_time = robot.getTime()
     except BlockingIOError:
         pass
+
+    if robot.getTime() - last_command_time > COMMAND_TIMEOUT:
+        cmd = {"mode": "LANDED", "vx": 0.0, "vy": 0.0, "vz": 0.0}
 
     roll, pitch, yaw = imu.getRollPitchYaw()
     x, y, altitude = gps.getValues()
@@ -55,15 +61,15 @@ while robot.step(timestep) != -1:
     else:
         target_altitude = max(0.3, min(10.0, target_altitude + cmd["vz"] * (timestep / 1000.0)))
 
-    roll_disturbance = -cmd["vy"] * 0.5
-    pitch_disturbance = -cmd["vx"] * 0.5
+    roll_disturbance = -cmd["vy"] * 0.3
+    pitch_disturbance = -cmd["vx"] * 0.3
 
     roll_input = K_ROLL_P * max(-1.0, min(1.0, roll)) + roll_vel + roll_disturbance
     pitch_input = K_PITCH_P * max(-1.0, min(1.0, pitch)) + pitch_vel + pitch_disturbance
     clamped_diff_alt = max(-1.0, min(1.0, target_altitude - altitude + 0.04))
     vertical_input = K_VERTICAL_P * math.pow(clamped_diff_alt, 3.0)
 
-    motors.setVelocity(K_VERTICAL_THRUST + vertical_input - roll_input + pitch_input)
-    motors.setVelocity(-(K_VERTICAL_THRUST + vertical_input + roll_input + pitch_input))
-    motors.setVelocity(-(K_VERTICAL_THRUST + vertical_input - roll_input - pitch_input))
-    motors.setVelocity(K_VERTICAL_THRUST + vertical_input + roll_input - pitch_input)
+    motors[0].setVelocity(K_VERTICAL_THRUST + vertical_input - roll_input + pitch_input)
+    motors[1].setVelocity(-(K_VERTICAL_THRUST + vertical_input + roll_input + pitch_input))
+    motors[2].setVelocity(-(K_VERTICAL_THRUST + vertical_input - roll_input - pitch_input))
+    motors[3].setVelocity(K_VERTICAL_THRUST + vertical_input + roll_input - pitch_input)
